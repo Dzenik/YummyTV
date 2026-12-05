@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import su.afk.yummy.tv.core.deeplink.api.DeepLinkReference
 import su.afk.yummy.tv.core.deeplink.api.DeepLinkResolver
 import su.afk.yummy.tv.feature.player.IPlayerNavigator
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -29,11 +30,32 @@ internal class LocalVideoDeepLinkResolver @Inject constructor(
         )
     }
 
+    /**
+     * Только `content://` и `file://`: MIME-тип видео без этих схем (например `http://`) не должен заставлять
+     * плеер ходить по произвольному адресу. Файлы и провайдеры самого приложения отсекаем: внешний Intent
+     * не должен открывать приватные данные приложения как видео.
+     */
     private fun DeepLinkReference.isLocalVideo(): Boolean =
         intent.action == Intent.ACTION_VIEW &&
-                (intent.type?.startsWith("video/") == true ||
-                        uri.scheme == ContentResolver.SCHEME_CONTENT ||
-                        uri.scheme == ContentResolver.SCHEME_FILE)
+                when (uri.scheme) {
+                    ContentResolver.SCHEME_CONTENT -> !uri.isOwnProvider()
+                    ContentResolver.SCHEME_FILE -> !uri.isInPrivateStorage()
+                    else -> false
+                }
+
+    private fun Uri.isOwnProvider(): Boolean {
+        val authority = authority?.lowercase() ?: return false
+        val own = context.packageName.lowercase()
+        return authority == own || authority.startsWith("$own.")
+    }
+
+    private fun Uri.isInPrivateStorage(): Boolean {
+        val path = path ?: return true
+        val canonical = runCatching { File(path).canonicalPath }.getOrNull() ?: return true
+        return listOf(context.applicationInfo.dataDir, context.applicationInfo.deviceProtectedDataDir)
+            .mapNotNull { dir -> runCatching { File(dir).canonicalPath }.getOrNull() }
+            .any { dir -> canonical == dir || canonical.startsWith(dir + File.separator) }
+    }
 
     /**
      * Читаемое имя файла для заголовка плеера: DISPLAY_NAME для content://,

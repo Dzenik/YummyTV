@@ -14,12 +14,17 @@ fun animeSiteUrl(animeUrl: String): String? =
     animeUrl.trim().takeIf { it.isNotEmpty() }
         ?.let { "$SITE_ORIGIN/$CATALOG_ITEM_SEGMENT/$CATALOG_ITEM_SUBSEGMENT/$it" }
 
+/** Допустимый slug тайтла: без `/`, `?`, `#` и сегментов `.`/`..`, чтобы он не менял путь запроса к API. */
+private val SLUG_REGEX = Regex("^[A-Za-z0-9._~-]+$")
+
+internal fun String.isSafeAnimeSlug(): Boolean = this != "." && this != ".." && SLUG_REGEX.matches(this)
+
 /** Slug тайтла из ссылки сайта `https://<хост yani>/catalog/item/{slug}`; для других ссылок — null. */
 fun Uri.toAnimeSiteSlug(): String? {
-    if (scheme != "https" && scheme != "http") return null
+    if (scheme != "https") return null
     if (host?.lowercase() !in SITE_HOSTS) return null
     val segments = pathSegments
     if (segments.size < 3) return null
     if (segments[0] != CATALOG_ITEM_SEGMENT || segments[1] != CATALOG_ITEM_SUBSEGMENT) return null
-    return segments[2].takeIf { it.isNotBlank() }
+    return segments[2].takeIf { it.isSafeAnimeSlug() }
 }
