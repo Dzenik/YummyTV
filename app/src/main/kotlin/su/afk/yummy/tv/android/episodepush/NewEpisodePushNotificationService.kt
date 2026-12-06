@@ -25,11 +25,19 @@ class NewEpisodePushNotificationService @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    fun showNewEpisode(notification: ProfileNotification, animeId: Int?) {
+    /**
+     * Заголовок: [animeTitle] (название тайтла на языке контента), затем название из самого уведомления
+     * (`data` или ссылка в тексте) и только потом серверный заголовок, в котором названия может не быть.
+     */
+    fun showNewEpisode(notification: ProfileNotification, animeId: Int?, animeTitle: String?) {
+        val title = animeTitle?.takeIf(String::isNotBlank)
+            ?: notification.subjectTitle?.takeIf(String::isNotBlank)
+            ?: notification.links.firstOrNull()?.label?.takeIf(String::isNotBlank)
+            ?: notification.title.ifBlank { notification.type }
         show(
             channel = Channel.PROFILE,
             notificationId = NOTIFICATION_ID_BASE + notification.id,
-            title = notification.title.ifBlank { notification.type },
+            title = title,
             text = notification.text,
             animeId = animeId,
         )

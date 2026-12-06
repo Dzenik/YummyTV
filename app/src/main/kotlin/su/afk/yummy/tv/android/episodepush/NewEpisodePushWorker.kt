@@ -18,6 +18,7 @@ import su.afk.yummy.tv.domain.account.model.ProfileNotification
 import su.afk.yummy.tv.domain.account.model.unreadBadgeCount
 import su.afk.yummy.tv.domain.account.usecase.GetProfileNotificationsUseCase
 import su.afk.yummy.tv.domain.account.usecase.ResolveNotificationAnimeIdUseCase
+import su.afk.yummy.tv.domain.anime.usecase.GetAnimeDetailsUseCase
 import su.afk.yummy.tv.domain.home.usecase.SelectLibraryEpisodePushesUseCase
 
 /**
@@ -38,6 +39,7 @@ class NewEpisodePushWorker @AssistedInject constructor(
     private val episodePushSettingsStore: EpisodePushSettingsStore,
     private val getProfileNotifications: GetProfileNotificationsUseCase,
     private val resolveNotificationAnimeId: ResolveNotificationAnimeIdUseCase,
+    private val getAnimeDetails: GetAnimeDetailsUseCase,
     private val notificationService: NewEpisodePushNotificationService,
     private val widgetRefresher: HomeScreenWidgetRefresher,
 ) : CoroutineWorker(appContext, params) {
@@ -93,7 +95,9 @@ class NewEpisodePushWorker @AssistedInject constructor(
                 return
             }
         }
-        notificationService.showNewEpisode(notification, animeId)
+        // Заголовок пуша — название тайтла на языке контента: в ленте уведомлений его может не быть.
+        val animeTitle = animeId?.let { id -> runSuspendCatching { getAnimeDetails(id).title }.getOrNull() }
+        notificationService.showNewEpisode(notification, animeId, animeTitle)
         if (animeId != null) episodePushSettingsStore.recordPush(animeId, nowSeconds)
     }
 
