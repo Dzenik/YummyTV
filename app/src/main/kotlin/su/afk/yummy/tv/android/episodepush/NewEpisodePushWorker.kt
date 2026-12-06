@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import su.afk.yummy.tv.core.common.coroutines.runSuspendCatching
 import su.afk.yummy.tv.core.common.widget.HomeScreenWidgetRefresher
+import su.afk.yummy.tv.core.model.anime.utils.localizedAnimeTitle
 import su.afk.yummy.tv.core.preferences.api.AccountSessionLock
 import su.afk.yummy.tv.core.preferences.api.YaniAccountSettingsStore
 import su.afk.yummy.tv.core.preferences.settings.EpisodePushSettingsStore
@@ -96,7 +97,13 @@ class NewEpisodePushWorker @AssistedInject constructor(
             }
         }
         // Заголовок пуша — название тайтла на языке контента: в ленте уведомлений его может не быть.
-        val animeTitle = animeId?.let { id -> runSuspendCatching { getAnimeDetails(id).title }.getOrNull() }
+        val animeTitle = animeId?.let { id ->
+            runSuspendCatching {
+                val language = accountSettingsStore.yaniContentLanguage.first()
+                val details = getAnimeDetails(id)
+                localizedAnimeTitle(details.title, details.otherTitles, language)
+            }.getOrNull()
+        }
         notificationService.showNewEpisode(notification, animeId, animeTitle)
         if (animeId != null) episodePushSettingsStore.recordPush(animeId, nowSeconds)
     }

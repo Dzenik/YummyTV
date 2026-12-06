@@ -9,6 +9,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
@@ -17,6 +19,10 @@ import su.afk.yummy.tv.core.preferences.api.YaniAccountSettingsStore
 import su.afk.yummy.tv.core.storage.account.AccountNotificationCountsCache
 import su.afk.yummy.tv.core.storage.account.AccountNotificationsPageCache
 import su.afk.yummy.tv.core.storage.account.AccountStorage
+import su.afk.yummy.tv.core.storage.anime.AnimeDetailTitleEntry
+import su.afk.yummy.tv.core.storage.anime.AnimeDetailsCache
+import su.afk.yummy.tv.core.storage.anime.AnimeDetailsEntry
+import su.afk.yummy.tv.core.storage.anime.AnimeStorage
 import su.afk.yummy.tv.core.testing.BaseUnitTest
 import su.afk.yummy.tv.data.account.dto.notifications.YaniNotificationDto
 import su.afk.yummy.tv.data.account.network.YaniAccountApi
@@ -25,6 +31,7 @@ class YaniProfileNotificationsRepositoryTest : BaseUnitTest() {
     private val api: YaniAccountApi = mockk()
     private val storage: AccountStorage = mockk()
     private val settingsStore: YaniAccountSettingsStore = mockk()
+    private val animeStorage: AnimeStorage = mockk()
 
     private var savedPage: AccountNotificationsPageCache? = null
     private var savedCounts: AccountNotificationCountsCache? = null
@@ -39,7 +46,7 @@ class YaniProfileNotificationsRepositoryTest : BaseUnitTest() {
         coEvery { storage.saveNotificationCounts(any()) } answers { savedCounts = firstArg() }
     }
 
-    private fun createRepository() = YaniProfileNotificationsRepository(api, storage, settingsStore)
+    private fun createRepository() = YaniProfileNotificationsRepository(api, storage, settingsStore, animeStorage)
 
     @Test
     fun `concurrent counts and first-page requests share a single network call`() = runBlocking {
@@ -107,7 +114,53 @@ class YaniProfileNotificationsRepositoryTest : BaseUnitTest() {
         assertEquals(null, savedCounts)
     }
 
+    @Test
+    fun `new episode title gets the cached ukrainian anime title in empty quotes`() = runBlocking {
+        every { settingsStore.yaniContentLanguage } returns flowOf(YaniContentLanguage.UKRAINIAN)
+        val entry = mockk<AnimeDetailsEntry>()
+        every { entry.title } returns "Я перевоплотился в гоблина, вопросы есть?"
+        val cache = mockk<AnimeDetailsCache>()
+        every { cache.entry } returns entry
+        every { cache.otherTitles } returns listOf(
+            AnimeDetailTitleEntry(ANIME_ID, "uk", 0, "Tensei Goblin"),
+            AnimeDetailTitleEntry(ANIME_ID, "uk", 1, "Я перевтілився в гобліна, питання?"),
+        )
+        coEvery { animeStorage.getDetails(ANIME_ID, "uk") } returns cache
+        coEvery { api.getNotifications(limit = 50, offset = 0) } returns listOf(newEpisodeNotification())
+
+        val title = createRepository().getNotifications(limit = 50, offset = 0).single().title
+
+        assertEquals("Нова серія в аниме «Я перевтілився в гобліна, питання?»!", title)
+    }
+
+    @Test
+    fun `new episode title falls back to the notification subject when the anime is not cached`() = runBlocking {
+        coEvery { animeStorage.getDetails(any(), any()) } returns null
+        coEvery { api.getNotifications(limit = 50, offset = 0) } returns listOf(newEpisodeNotification())
+
+        val title = createRepository().getNotifications(limit = 50, offset = 0).single().title
+
+        assertEquals("Нова серія в аниме «Я перевоплотился в гоблина, вопросы есть?»!", title)
+    }
+
+    private fun newEpisodeNotification() = YaniNotificationDto(
+        id = 1,
+        titleHtml = "Нова серія в аниме «»!",
+        type = "anime_episode",
+        subType = "new_episode",
+        data = buildJsonObject {
+            put(
+                "anime",
+                buildJsonObject {
+                    put("title", "Я перевоплотился в гоблина, вопросы есть?")
+                    put("anime_id", ANIME_ID)
+                },
+            )
+        },
+    )
+
     private companion object {
         const val USER_ID = 42
+        const val ANIME_ID = 27105
     }
 }

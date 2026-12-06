@@ -184,11 +184,13 @@ object AccountDataModule {
         api: YaniAccountApi,
         accountStorage: AccountStorage,
         settingsStore: YaniAccountSettingsStore,
+        animeStorage: AnimeStorage,
     ): ProfileNotificationsRepository =
         YaniProfileNotificationsRepository(
             api,
             accountStorage,
             settingsStore,
+            animeStorage,
         )
 
     @Provides

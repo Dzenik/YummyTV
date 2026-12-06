@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import su.afk.yummy.tv.core.model.anime.utils.localizedAnimeTitle
+import su.afk.yummy.tv.core.model.settings.YaniContentLanguage
 import su.afk.yummy.tv.core.preferences.api.YaniAccountSettingsStore
 import su.afk.yummy.tv.core.preferences.settings.currentLanguageCode
 import su.afk.yummy.tv.core.preferences.settings.currentUserId
@@ -13,6 +15,7 @@ import su.afk.yummy.tv.core.storage.account.AccountNotificationCountsCache
 import su.afk.yummy.tv.core.storage.account.AccountNotificationsPageCache
 import su.afk.yummy.tv.core.storage.account.AccountStorage
 import su.afk.yummy.tv.core.storage.account.isFresh
+import su.afk.yummy.tv.core.storage.anime.AnimeStorage
 import su.afk.yummy.tv.core.storage.offlinefirst.offlineFirstCache
 import su.afk.yummy.tv.data.account.network.YaniAccountApi
 import su.afk.yummy.tv.data.account.storage.mapper.toNotificationAnimeEntry
@@ -21,6 +24,8 @@ import su.afk.yummy.tv.data.account.storage.mapper.toNotificationCountsCache
 import su.afk.yummy.tv.data.account.storage.mapper.toNotifications
 import su.afk.yummy.tv.data.account.storage.mapper.toNotificationsPageCache
 import su.afk.yummy.tv.data.account.storage.mapper.toUnreadNotificationCounts
+import su.afk.yummy.tv.data.account.utils.needsAnimeTitle
+import su.afk.yummy.tv.data.account.utils.withAnimeTitle
 import su.afk.yummy.tv.domain.account.model.NotificationCount
 import su.afk.yummy.tv.domain.account.model.ProfileNotification
 import su.afk.yummy.tv.domain.account.repository.ProfileNotificationsRepository
@@ -29,6 +34,7 @@ class YaniProfileNotificationsRepository(
     private val api: YaniAccountApi,
     private val accountStorage: AccountStorage,
     private val settingsStore: YaniAccountSettingsStore,
+    private val animeStorage: AnimeStorage,
 ) : ProfileNotificationsRepository {
     /**
      * Первая страница уведомлений (`limit=50, offset=0`) и счётчики непрочитанных строятся из
@@ -45,9 +51,9 @@ class YaniProfileNotificationsRepository(
             if (userId > 0 && offset == 0 && limit == FIRST_PAGE_SIZE) {
                 val cached = accountStorage.getNotifications(userId, languageCode, limit, offset)
                 if (cached != null && cached.isFresh(ACCOUNT_NOTIFICATIONS_TTL_MS)) {
-                    return@withContext cached.toNotifications()
+                    return@withContext cached.toNotifications().withAnimeTitles(languageCode)
                 }
-                firstPageMutex.withLock {
+                val loaded = firstPageMutex.withLock {
                     offlineFirstCache(
                         read = { accountStorage.getNotifications(userId, languageCode, limit, offset) },
                         isFresh = { it.isFresh(ACCOUNT_NOTIFICATIONS_TTL_MS) },
@@ -55,8 +61,9 @@ class YaniProfileNotificationsRepository(
                         fetchAndSave = { fetchFirstPageAndCounts(userId, languageCode).first },
                     )
                 }
+                loaded.withAnimeTitles(languageCode)
             } else {
-                getNotificationsPage(userId, languageCode, limit, offset)
+                getNotificationsPage(userId, languageCode, limit, offset).withAnimeTitles(languageCode)
             }
         }
 
@@ -64,9 +71,33 @@ class YaniProfileNotificationsRepository(
         withContext(Dispatchers.IO) {
             val userId = settingsStore.currentUserId()
             if (userId <= 0) return@withContext null
-            accountStorage.getNotifications(userId, settingsStore.currentLanguageCode(), limit, 0)
+            val languageCode = settingsStore.currentLanguageCode()
+            accountStorage.getNotifications(userId, languageCode, limit, 0)
                 ?.toNotifications()
+                ?.withAnimeTitles(languageCode)
         }
+
+    /**
+     * Подставляет название тайтла в заголовки новых серий, где сервер прислал пустые кавычки. Название берётся
+     * из кэша карточки тайтла на языке контента; сети нет, поэтому без кэша остаётся запасное название из
+     * самого уведомления (см. [withAnimeTitle]).
+     */
+    private suspend fun List<ProfileNotification>.withAnimeTitles(languageCode: String): List<ProfileNotification> {
+        if (none { it.needsAnimeTitle() }) return this
+        val titles = HashMap<Int, String?>()
+        return map { notification ->
+            val cachedTitle = notification.animeId
+                ?.takeIf { notification.needsAnimeTitle() }
+                ?.let { animeId -> titles.getOrPut(animeId) { cachedAnimeTitle(animeId, languageCode) } }
+            notification.withAnimeTitle(cachedTitle)
+        }
+    }
+
+    private suspend fun cachedAnimeTitle(animeId: Int, languageCode: String): String? {
+        val details = animeStorage.getDetails(animeId, languageCode) ?: return null
+        val language = YaniContentLanguage.fromPreferenceValue(languageCode) ?: YaniContentLanguage.DEFAULT
+        return localizedAnimeTitle(details.entry.title, details.otherTitles.map { it.title }, language)
+    }
 
     override suspend fun getNotificationCounts(): List<NotificationCount> =
         withContext(Dispatchers.IO) {
