@@ -1,7 +1,9 @@
 package su.afk.yummy.tv.core.model.anime.utils
 
-private val CYRILLIC = Regex("\\p{IsCyrillic}")
-private val LATIN = Regex("\\p{IsLatin}")
+// `\p{IsCyrillic}` / `\p{IsLatin}` Android ICU не принимает (PatternSyntaxException при инициализации файла);
+// `\p{script=…}` работает и на JVM, и на Android.
+private val CYRILLIC = Regex("\\p{script=Cyrillic}")
+private val LATIN = Regex("\\p{script=Latin}")
 
 // Границы слова и цифры заданы явными Unicode-классами: встроенный флаг `(?U)` Android ICU не принимает,
 // а `\b` без него на JVM 19+ видит только ASCII.
