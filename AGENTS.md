@@ -2,6 +2,11 @@
 
 - Stick to clean architecture.
 
+## Shared dev tools
+
+- Shared toolchains live in `C:\DevTools` and are already on the user PATH (see `C:\DevTools\AGENTS.md`): JDK 17/21, Flutter, Android SDK (platform-tools, emulator, NDK, CMake), jadx, mitm, frida. Do not install, download or update them again; check `C:\DevTools` and PATH first.
+- Project `.tools/` and `tools/` directories are junctions into `C:\DevTools`. Install a genuinely missing tool into `C:\DevTools`, never into the project.
+
 ## Domain Structure
 
 - Keep every public domain model, enum, sealed contract, repository contract, and use case in its
