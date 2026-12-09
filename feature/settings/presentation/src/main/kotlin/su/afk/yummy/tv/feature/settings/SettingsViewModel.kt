@@ -163,6 +163,9 @@ class SettingsViewModel @Inject internal constructor(
         settingsStore.playerSubtitleStyle
             .onEach { style -> setState { copy(subtitleStyle = style) } }
             .launchIn(viewModelScope)
+        settingsStore.yaniPasskeyAuthVisible
+            .onEach { visible -> setState { copy(yaniPasskeyAuthVisible = visible) } }
+            .launchIn(viewModelScope)
         settingsStore.mobilePlayerGestureTutorialDismissed
             .onEach { dismissed ->
                 setState { copy(mobilePlayerGestureTutorialDismissed = dismissed) }
@@ -198,6 +201,9 @@ class SettingsViewModel @Inject internal constructor(
         }
         settingsStore.appLogRecordingEnabled
             .onEach { enabled -> setState { copy(appLogRecordingEnabled = enabled) } }
+            .launchIn(viewModelScope)
+        settingsStore.playerDiagnosticsOverlayEnabled
+            .onEach { enabled -> setState { copy(playerDiagnosticsOverlayEnabled = enabled) } }
             .launchIn(viewModelScope)
         tvIntegration.previewChannelBrowsable
             .onEach { setState { copy(isPreviewChannelBrowsable = it) } }
@@ -547,6 +553,10 @@ class SettingsViewModel @Inject internal constructor(
                 }
             }
 
+            SettingsState.Event.YaniPasskeyAuthVisibleToggled -> viewModelScope.launch {
+                settingsStore.setYaniPasskeyAuthVisible(!currentState.yaniPasskeyAuthVisible)
+            }
+
             is SettingsState.Event.InterfaceLanguageSelected -> {
                 if (event.language == currentState.interfaceLanguage) return
                 interfaceLanguagePreferences.select(event.language)
@@ -704,6 +714,12 @@ class SettingsViewModel @Inject internal constructor(
                 // Перезапуск — только после того, как флаг записан в DataStore.
                 settingsStore.setAppLogRecordingEnabled(true)
                 setEffect(SettingsState.Effect.ColdRestartApplication)
+            }
+
+            SettingsState.Event.PlayerDiagnosticsOverlayToggled -> viewModelScope.launch {
+                val enabled = !currentState.playerDiagnosticsOverlayEnabled
+                analytics.eventPlayerDiagnosticsOverlayToggled(enabled)
+                settingsStore.setPlayerDiagnosticsOverlayEnabled(enabled)
             }
 
             SettingsState.Event.ReleaseNotesRequested -> loadReleaseNotes()

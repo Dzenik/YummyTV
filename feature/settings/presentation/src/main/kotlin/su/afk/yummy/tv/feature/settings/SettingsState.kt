@@ -104,6 +104,8 @@ class SettingsState {
         val videoExportAutoEnabled: Boolean = false,
         val videoDownloadWifiOnly: Boolean = false,
         val yaniApplicationToken: String = "",
+        /** Показывать вход и создание ключа доступа (Passkey) в мобильном аккаунте; по умолчанию выключено. */
+        val yaniPasskeyAuthVisible: Boolean = false,
         val contentLanguage: YaniContentLanguage = YaniContentLanguage.DEFAULT,
         val interfaceLanguage: AppInterfaceLanguage = AppInterfaceLanguage.DEFAULT,
         val libraryTabOrder: ImmutableList<LibraryTabKind> =
@@ -124,6 +126,8 @@ class SettingsState {
         val torrServerCheck: TorrServerCheckStatus = TorrServerCheckStatus.Idle,
         /** Запись логов приложения в файл включена; пока выключена — «Поделиться логами» скрыто. */
         val appLogRecordingEnabled: Boolean = false,
+        /** Показывать оверлей с информацией о видео поверх плеера (видим при включённой записи логов). */
+        val playerDiagnosticsOverlayEnabled: Boolean = false,
         /** Показан диалог: запись логов включится только после холодного перезапуска приложения. */
         val isLogRecordingRestartConfirmVisible: Boolean = false,
         /** Токен сессии хранится без AndroidKeyStore — прошивка не даёт им пользоваться. */
@@ -296,6 +300,9 @@ class SettingsState {
         /** Пользователь изменил токен приложения Yani. */
         data class YaniApplicationTokenChanged(val token: String) : Event
 
+        /** Пользователь переключил отображение входа и создания ключа доступа (Passkey). */
+        data object YaniPasskeyAuthVisibleToggled : Event
+
         /** Пользователь выбрал язык интерфейса приложения; для применения нужен перезапуск. */
         data class InterfaceLanguageSelected(val language: AppInterfaceLanguage) : Event
 
@@ -390,6 +397,9 @@ class SettingsState {
 
         /** Пользователь отказался от включения записи логов. */
         data object AppLogRecordingEnableDismissed : Event
+
+        /** Пользователь переключил отображение информации о видео поверх плеера. */
+        data object PlayerDiagnosticsOverlayToggled : Event
 
         /** Пользователь открыл «Что нового»: загрузить историю релизов, если её ещё нет. */
         data object ReleaseNotesRequested : Event
